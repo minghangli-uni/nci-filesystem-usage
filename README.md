@@ -67,3 +67,31 @@ to select a subset.
 The results come from NCI's periodic filesystem inventory and are estimates,
 not live quota values. A user can appear on multiple rows when their files use
 different Unix ownership groups.
+
+## Folder usage script
+
+`nci-folder-usage.sh` reports the unique inode count and allocated space of a
+specific folder. It uses one filesystem traversal and defaults to the current
+directory when no folder is supplied.
+
+`SPACE_USED` is displayed in KB, MB, GB, TB, or PB. KB is the minimum unit,
+and the unit advances whenever the value reaches 1024 of the current unit.
+
+```bash
+./nci-folder-usage.sh /scratch/tm70/$USER
+```
+
+Aligned terminal output:
+
+```bash
+./nci-folder-usage.sh --format table /g/data/tm70/$USER
+```
+
+Machine-readable TSV output:
+
+```bash
+./nci-folder-usage.sh --format tsv /path/to/folder > usage.tsv
+```
+
+The script counts hard-linked files once, does not follow symbolic links, and
+does not cross into mounted filesystems below the selected folder.
