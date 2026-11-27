@@ -7,6 +7,7 @@ sort_by="inodes"
 group_filter=""
 top=0
 columns="all"
+output_format="auto"
 
 usage() {
   cat <<'EOF'
@@ -22,6 +23,7 @@ Options:
   -g, --group GROUP          Only include this Unix group (name or GID)
   -n, --top N                Show top N; 0 means all (default: 0)
   -c, --columns LIST         Comma-separated output columns (default: all)
+  -F, --format FORMAT        auto, table, or tsv (default: auto)
   -h, --help                 Show this help
 
 Output columns:
@@ -34,6 +36,7 @@ Examples:
   ./nci-filesystem-ranking.sh -p tm70 -f scratch -s allocated --top 20
   ./nci-filesystem-ranking.sh -p tm70 -f gdata -g tm70 -s logical
   ./nci-filesystem-ranking.sh -p tm70 -f gdata -c rank,owner,count,space_used
+  ./nci-filesystem-ranking.sh -p tm70 -f scratch -F table
 
 Shell variables can be passed safely:
   ./nci-filesystem-ranking.sh --project "$project" \
@@ -47,6 +50,7 @@ Notes:
   An owner can therefore appear more than once when its files use several groups.
   Column names are case-insensitive. Aliases: inodes=count,
   allocated_space=space_used, logical_size=total_size, fs=filesystem.
+  auto format aligns output on a terminal and emits TSV when redirected.
   Results come from NCI's periodic scan and are estimates, not live counts.
 EOF
 }
@@ -88,6 +92,11 @@ while (($#)); do
       columns=$2
       shift 2
       ;;
+    -F|--format)
+      (($# >= 2)) || die "$1 requires a value"
+      output_format=$2
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -108,6 +117,11 @@ done
 [[ -n "$project" ]] || die "project must not be empty"
 [[ -n "$filesystem" ]] || die "filesystem must not be empty"
 [[ "$top" =~ ^[0-9]+$ ]] || die "--top must be a non-negative integer"
+
+case "$output_format" in
+  auto|table|tsv) ;;
+  *) die "--format must be auto, table, or tsv" ;;
+esac
 
 case "$sort_by" in
   inodes|inode|count)
@@ -131,6 +145,28 @@ for command_name in nci-files-report jq getent sort awk; do
   command -v "$command_name" >/dev/null 2>&1 \
     || die "required command not found: $command_name"
 done
+
+if [[ "$output_format" == "table" || ("$output_format" == "auto" && -t 1) ]]; then
+  command -v column >/dev/null 2>&1 || die "required command not found: column"
+fi
+
+format_output() {
+  case "$output_format" in
+    table)
+      column -t -s $'\t'
+      ;;
+    tsv)
+      cat
+      ;;
+    auto)
+      if [[ -t 1 ]]; then
+        column -t -s $'\t'
+      else
+        cat
+      fi
+      ;;
+  esac
+}
 
 # nci-files-report cannot combine its --project and --group selectors. Query
 # the project, then optionally filter its JSON records by Unix GID here.
@@ -249,4 +285,5 @@ awk -F '\t' -v OFS='\t' -v requested="$columns" '
     next
   }
   { emit() }
-'
+' |
+format_output
